@@ -170,6 +170,10 @@ const ENGINES = {
     find: () => resolveCli(given('codex') || [...which('codex'), ...codexApp()], ['@openai', 'codex', 'bin', 'codex.js']),
     run: codexRun,
   },
+  copilot: {
+    name: 'GitHub Copilot', site: 'https://docs.github.com/copilot',
+    structured: false, find: () => null,
+  },
 };
 // --engine (or FLOORPLAN_ENGINE) decides; otherwise the agent that built the map, then the others in order
 const builtBy = (() => { try { return readJson(path.join(here, 'graph.json')).meta?.agent; } catch { return null; } })();
@@ -177,8 +181,9 @@ const asked = opt('engine', process.env.FLOORPLAN_ENGINE);
 const isEngine = (k) => typeof k === 'string' && Object.hasOwn(ENGINES, k);
 const want = isEngine(asked) ? asked : isEngine(builtBy) ? builtBy : 'claude';
 let engine = null, cli = null;
-for (const k of isEngine(asked) ? [asked] : [want, ...Object.keys(ENGINES).filter((k) => k !== want)]) { cli = ENGINES[k].find(); if (cli) { engine = k; break; } }
-const canChange = !engine || ENGINES[engine].structured;
+for (const k of isEngine(asked) || want === 'copilot' ? [want] : [want, ...Object.keys(ENGINES).filter((k) => k !== want && k !== 'copilot')]) { cli = ENGINES[k].find(); if (cli) { engine = k; break; } }
+const canChange = want !== 'copilot' && (!engine || ENGINES[engine].structured);
+const unavailable = want === 'copilot' ? 'GitHub Copilot map questions are not yet available. Ask Copilot in your chat instead.' : null;
 // Started from inside a Claude Code or Codex session? Don't let the CLI think it's nested in it.
 function cliEnv() {
   const env = { ...process.env };
@@ -190,8 +195,17 @@ if (cli) { try { version = execFileSync(cli.cmd, [...cli.args, '--version'], { e
 
 // The page, the graph, and the instructions and answer schema (from query.mjs's inlined graph-query
 // code). Loaded at start and again whenever the map is rebuilt.
-const inject = `<script>window.FLOORPLAN_SERVER=${scriptJson({ token, cli: !!cli, engine, want, version, model: model || null, change: canChange, editor })};</script>`;
 let page, G, core, MODES;
+const copilotUnavailable = 'GitHub Copilot map questions are not yet available. Ask Copilot in your chat instead.';
+function copilotBlocked(graph) {
+  return !isEngine(asked) && graph?.meta?.agent === 'copilot';
+}
+function serverInfo(graph) {
+  const blocked = copilotBlocked(graph);
+  return { token, cli: !!cli && !blocked, engine: blocked ? null : engine, want: blocked ? 'copilot' : want,
+    version: blocked ? null : version, model: model || null, change: canChange && !blocked,
+    editor, unavailable: blocked ? copilotUnavailable : unavailable };
+}
 function load() {
   const html = fs.readFileSync(path.join(here, 'index.html'), 'utf8');
   const g = readJson(path.join(here, 'graph.json'));
@@ -199,6 +213,7 @@ function load() {
   const c = new Function(`${coreSrc.replace(/^import .*$/gm, '')}; return { FLOORPLAN_ANSWER_SCHEMA, FLOORPLAN_FLOW_SCHEMA, FLOORPLAN_CHANGE_SCHEMA, floorplanAskInstructions, floorplanFlowInstructions, floorplanChangeInstructions, createGraphQuery };`)();
   c.q = c.createGraphQuery(g);
   // the served page's policy covers this script too, and lets the page talk to this server and nothing else
+  const inject = `<script>window.FLOORPLAN_SERVER=${scriptJson(serverInfo(g))};</script>`;
   page = withPolicy(html.replace('</head>', inject + '</head>'), 'local');
   G = g; core = c;
   // kinds of request: a question (answer + board), a new guided flow, and for a blueprint, a change to the
@@ -206,7 +221,7 @@ function load() {
   MODES = {
     ask: { instructions: core.floorplanAskInstructions(G, 'cli'), schema: core.FLOORPLAN_ANSWER_SCHEMA, file: path.join(here, '.cache', 'answer-schema.json') },
     flow: { instructions: core.floorplanFlowInstructions(G, 'cli'), schema: core.FLOORPLAN_FLOW_SCHEMA, file: path.join(here, '.cache', 'flow-schema.json') },
-    ...(G.meta?.blueprint && canChange ? { change: { instructions: core.floorplanChangeInstructions(G), schema: core.FLOORPLAN_CHANGE_SCHEMA, file: path.join(here, '.cache', 'change-schema.json') } } : {}),
+    ...(G.meta?.blueprint && canChange && !copilotBlocked(G) ? { change: { instructions: core.floorplanChangeInstructions(G), schema: core.FLOORPLAN_CHANGE_SCHEMA, file: path.join(here, '.cache', 'change-schema.json') } } : {}),
   };
   if (ENGINES[engine]?.schemaFile) {
     fs.mkdirSync(path.join(here, '.cache'), { recursive: true });
@@ -426,7 +441,13 @@ function runAgent(res, send, body) {
 function ask(req, res, body) {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
   const send = (event, data) => { if (!res.writableEnded) res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); };
-  if (!cli) { send('failure', { code: 'cli_missing', message: `${ENGINES[want].name} not found.` }); return res.end(); }
+  if (!isEngine(asked)) {
+    let graph;
+    try { graph = readJson(path.join(here, 'graph.json')); }
+    catch { send('failure', { code: 'cli_error', message: 'Could not read the current map. Try again after it finishes building.' }); return res.end(); }
+    if (copilotBlocked(graph)) { send('failure', { code: 'cli_missing', message: copilotUnavailable }); return res.end(); }
+  }
+  if (!cli) { send('failure', { code: 'cli_missing', message: unavailable || `${ENGINES[want].name} not found.` }); return res.end(); }
   if (body.mode === 'change') return changePlan(res, send, body);
   runAgent(res, send, body)
     .then((a) => send('answer', a), (e) => { if (e !== CLOSED) send('failure', { code: failCode(e.message), message: e.message }); })
@@ -558,7 +579,7 @@ const server = http.createServer((req, res) => {
       return;
     }
     if (req.method === 'GET' && url.pathname === '/api/status') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ tabs: tabs.size, pid: process.pid, hash: selfHash, root, editor })); }
-    if (req.method === 'GET' && url.pathname === '/api/health') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ cli: !!cli, engine, want, version, path: cli?.path || null })); }
+    if (req.method === 'GET' && url.pathname === '/api/health') { const info = serverInfo(G); res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ cli: info.cli, engine: info.engine, want: info.want, version: info.version, path: info.cli ? cli.path : null, unavailable: info.unavailable })); }
     // requested flows are saved next to the map; build.mjs folds them into graph.json
     if (url.pathname === '/api/flows') {
       if (req.method === 'GET') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ flows: readFlows() })); }
@@ -669,7 +690,7 @@ server.on('listening', () => {
   console.log(`Floorplan: ${u}`);
   console.log(cli
     ? `asking via ${ENGINES[engine].name} ${version || ''} (${cli.path})${model ? `, model ${model}` : ''}`
-    : `${ENGINES[want].name} not found: the map works, but asking questions needs it (${ENGINES[want].site}). Pass --${want} <path> if it is installed somewhere unusual.`);
+    : unavailable || `${ENGINES[want].name} not found: the map works, but asking questions needs it (${ENGINES[want].site}). Pass --${want} <path> if it is installed somewhere unusual.`);
   if (!has('no-open')) {
     const opener = process.platform === 'win32' ? ['cmd', ['/c', 'start', '', u]] : process.platform === 'darwin' ? ['open', [u]] : ['xdg-open', [u]];
     try { spawn(opener[0], opener[1], { stdio: 'ignore', detached: true }).unref(); } catch {}

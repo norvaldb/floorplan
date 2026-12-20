@@ -54,8 +54,8 @@ test('screens call endpoints, and files reach outside services and the database'
   ]);
 });
 
-test('blueprint builds report that files are planned under both coding agents', async (t) => {
-  for (const agent of ['codex', 'claude']) {
+test('blueprint builds report that files are planned under each coding agent', async (t) => {
+  for (const agent of ['codex', 'claude', 'copilot']) {
     await t.test(agent, () => {
       const r = makeProject({});
       try {
@@ -65,6 +65,11 @@ test('blueprint builds report that files are planned under both coding agents', 
         assert.equal(readGraph(r).meta.agent, agent);
         assert.match(output, /BLUEPRINT {2}planned, not built yet/);
         if (agent === 'codex') assert.match(output, /AGENT {2}Codex/);
+        if (agent === 'copilot') {
+          assert.match(output, /AGENT {2}GitHub Copilot/);
+          run('refresh.mjs', r, '--agent', 'copilot');
+          assert.equal(readGraph(r).meta.agent, 'copilot');
+        }
         assert.doesNotMatch(output, /CLAUDE\.LOCAL\.MD/);
         assert.ok(!fs.existsSync(path.join(r, 'CLAUDE.local.md')), 'blueprints do not add project notes');
       } finally { cleanup(r); }

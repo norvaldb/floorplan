@@ -515,6 +515,7 @@ test('a map made in unattended mode records agent "none", and its page names no 
     // and maps made by Claude Code or Codex are labelled as before
     assert.equal(agentLabels(html, { agent: 'claude' }).name, 'Claude');
     assert.equal(agentLabels(html, { agent: 'codex' }).name, 'Codex');
+    assert.equal(agentLabels(html, { agent: 'copilot' }).name, 'GitHub Copilot');
   } finally { cleanup(p); }
 });
 

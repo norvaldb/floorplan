@@ -28,7 +28,7 @@ async function serve(env) {
   });
   const html = await (await fetch(base + '/')).text();
   const page = JSON.parse(/window\.FLOORPLAN_SERVER=(\{.*?\});/.exec(html)[1]);
-  return { base, token: page.token, page, calls: () => fs.readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) };
+  return { base, token: page.token, page, log, calls: () => fs.readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) };
 }
 
 /** Asks one question and returns its server-sent events as [{ event, data }]. */
@@ -145,6 +145,48 @@ test('--engine picks one CLI and never falls back to the other', async () => {
   const [failure] = pick(await ask(s, 'Anything?'), 'failure');
   assert.equal(failure.code, 'cli_missing');
   assert.match(failure.message, /Codex not found/);
+});
+
+test('Copilot map questions stay unavailable instead of silently using another agent', async () => {
+  const graphPath = path.join(root, 'floorplan', 'graph.json');
+  const original = fs.readFileSync(graphPath, 'utf8');
+  try {
+    const graph = JSON.parse(original);
+    graph.meta.agent = 'copilot';
+    fs.writeFileSync(graphPath, JSON.stringify(graph));
+    const s = await serve({ FLOORPLAN_CLAUDE: path.join(FAKE, 'fake-claude.mjs'), FLOORPLAN_CODEX: path.join(FAKE, 'fake-codex.mjs') });
+    assert.equal(s.page.want, 'copilot');
+    assert.equal(s.page.cli, false);
+    assert.equal(s.page.change, false);
+    const [failure] = pick(await ask(s, 'Anything?'), 'failure');
+    assert.match(failure.message, /Copilot.*not yet available/i);
+    assert.equal(fs.existsSync(s.log), false);
+    const explicit = await serve({ FLOORPLAN_ENGINE: 'claude', FLOORPLAN_CLAUDE: path.join(FAKE, 'fake-claude.mjs'), FLOORPLAN_CODEX: path.join(FAKE, 'fake-codex.mjs') });
+    assert.equal(explicit.page.engine, 'claude');
+    assert.equal(pick(await ask(explicit, 'How do refunds work?'), 'answer')[0].title, 'Refunds');
+  } finally { fs.writeFileSync(graphPath, original); }
+});
+
+test('a running server stops using the old agent when a map is rebuilt for Copilot', async () => {
+  const graphPath = path.join(root, 'floorplan', 'graph.json');
+  const original = fs.readFileSync(graphPath, 'utf8');
+  try {
+    const s = await serve({ FLOORPLAN_CLAUDE: path.join(FAKE, 'fake-claude.mjs'), FLOORPLAN_CODEX: path.join(FAKE, 'fake-codex.mjs') });
+    assert.equal(s.page.engine, 'claude');
+    run('build.mjs', root, '--agent', 'copilot');
+    let page;
+    for (let i = 0; i < 50; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      const html = await (await fetch(s.base + '/')).text();
+      page = JSON.parse(/window\.FLOORPLAN_SERVER=(\{.*?\});/.exec(html)[1]);
+      if (page.want === 'copilot') break;
+    }
+    assert.equal(page.want, 'copilot');
+    assert.equal(page.cli, false);
+    const [failure] = pick(await ask(s, 'Anything?'), 'failure');
+    assert.match(failure.message, /Copilot.*not yet available/i);
+    assert.equal(fs.existsSync(s.log), false);
+  } finally { fs.writeFileSync(graphPath, original); }
 });
 
 // Windows: a newer npm install of Claude Code has the real program at <npm>/node_modules/@anthropic-ai/claude-code/bin/claude.exe, no cli.js, and only

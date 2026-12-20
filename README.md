@@ -163,7 +163,7 @@ Want to click around yourself? Open the [live demo](https://haydenschmitty.githu
 
 ## Install
 
-You need [Node.js 18+](https://nodejs.org) and either Claude Code or Codex. Floorplan runs on the plan you already have, with no API keys.
+You need [Node.js 18+](https://nodejs.org) and Claude Code, Codex, or experimental GitHub Copilot support. Floorplan runs on the plan you already have, with no API keys.
 
 ### Claude Code
 
@@ -193,9 +193,13 @@ codex plugin add floorplan@floorplan
 
 Start a new chat and ask for a floorplan, or type `$floorplan`. The map's Ask bar runs on your own Codex sign-in, with no API key. More in [Floorplan in Codex](docs/codex.md).
 
+### GitHub Copilot (experimental)
+
+Copilot CLI can discover the shared Floorplan skill. VS Code and WSL support have not yet been verified end to end, and the map's Ask bar and blueprint Change are not available through Copilot. See [Floorplan in GitHub Copilot](docs/copilot.md) for installation, use and limitations.
+
 ## Quick start
 
-1. Open your project in Claude Code or Codex. For a frontend and backend in separate repos, open the folder that holds both.
+1. Open your project in Claude Code, Codex or GitHub Copilot. For a frontend and backend in separate repos, open the folder that holds both.
 2. Ask:
    > Make me a floorplan of this app.
 

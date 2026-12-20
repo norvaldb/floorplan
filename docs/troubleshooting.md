@@ -1,5 +1,8 @@
 # Troubleshooting
 
+### GitHub Copilot: Ask or blueprint Change is unavailable
+Copilot map questions, generated flows and blueprint Change are not available yet. Ask Copilot in your chat instead. For installation, agent labels and WSL notes, see [Floorplan in GitHub Copilot](copilot.md).
+
 ### The Ask bar says it needs the Claude Code CLI
 The map is open without a way to ask questions. Either:
 - install the [Claude Code CLI](https://code.claude.com/docs/en/overview), sign in, then ask Claude to update the floorplan or run `node floorplan/serve.mjs`;

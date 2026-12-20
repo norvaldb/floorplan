@@ -22,6 +22,24 @@ test('--agent and FLOORPLAN_AGENT override the guess, and nonsense is ignored', 
   assert.equal(detectAgent({ agent: 'gpt' }, { CODEX_THREAD_ID: 'abc' }), 'codex');
 });
 
+test('Copilot is selected explicitly without guessing from unrelated environment variables', () => {
+  assert.equal(detectAgent({ agent: 'copilot' }, { CODEX_THREAD_ID: 'abc' }), 'copilot');
+  assert.equal(detectAgent({}, { FLOORPLAN_AGENT: 'copilot' }), 'copilot');
+  assert.equal(detectAgent({}, { COPILOT_MODEL: 'example' }), 'claude');
+});
+
+test('a Copilot map keeps its identity on refresh and leaves project notes alone', () => {
+  const root = shopApp();
+  try {
+    run('scan.mjs', root);
+    assert.match(run('build.mjs', root, '--agent', 'copilot'), /AGENT {2}GitHub Copilot/);
+    assert.equal(readGraph(root).meta.agent, 'copilot');
+    assert.ok(!fs.existsSync(path.join(root, 'CLAUDE.local.md')));
+    run('refresh.mjs', root, '--agent', 'copilot');
+    assert.equal(readGraph(root).meta.agent, 'copilot');
+  } finally { cleanup(root); }
+});
+
 test('a map built under Codex records it, and leaves the project notes alone', () => {
   const root = shopApp();
   try {

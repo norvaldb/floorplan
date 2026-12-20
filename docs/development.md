@@ -58,7 +58,9 @@ claude plugin install floorplan@floorplan
 
 A plugin installed from a local folder runs straight from it, so edits apply in the next session with no update step.
 
-To try it in Codex, see [Trying a working copy](codex.md#trying-a-working-copy). Codex copies a local plugin when you add it, so run `codex plugin add floorplan@floorplan` again after each change. `--agent claude|codex|none` on build.mjs (or `FLOORPLAN_AGENT`) and `--engine claude|codex` on serve.mjs let you try either agent's map from anywhere.
+To try it in Codex, see [Trying a working copy](codex.md#trying-a-working-copy). Codex copies a local plugin when you add it, so run `codex plugin add floorplan@floorplan` again after each change. For Copilot CLI, start a session with `copilot --plugin-dir /path/to/floorplan` and see the [Copilot guide](copilot.md); VS Code and WSL have not yet been verified end to end.
+
+`--agent claude|codex|copilot|none` on build.mjs (or `FLOORPLAN_AGENT`) identifies the agent making the map. `--agent` also works on refresh.mjs. `--engine claude|codex` on serve.mjs selects the agent answering questions. Copilot map questions and blueprint Change remain disabled until a safe Copilot engine is verified.
 
 The scripts also run on their own, which is the fastest way to work on them:
 
