@@ -29,6 +29,29 @@ test('the Codex plugin matches the Claude Code plugin and points at the same ski
   for (const k of ['composerIcon', 'logo']) assert.ok(fs.existsSync(path.join(REPO, codex.interface[k])), `${k}: ${codex.interface[k]}`);
 });
 
+test('the VS Code extension has its own version and contributes the shared skill', () => {
+  const extension = readJson(path.join(REPO, 'package.json'));
+  assert.equal(extension.name, 'svv-floorplan');
+  assert.equal(extension.displayName, 'SVV Floorplan');
+  assert.match(extension.version, /^\d+\.\d+\.\d+$/);
+  assert.ok(extension.publisher);
+  assert.match(extension.engines.vscode, /^\^\d+\.\d+\.\d+$/);
+  assert.ok(extension.files.includes('skills/floorplan/**'));
+  assert.ok(extension.files.includes('LICENSE'));
+  assert.deepEqual(extension.contributes.chatSkills, [{ path: './skills/floorplan/SKILL.md' }]);
+  assert.ok(fs.existsSync(path.join(REPO, extension.contributes.chatSkills[0].path)));
+});
+
+test('the VS Code extension identifies itself as an independent fork', () => {
+  const extension = readJson(path.join(REPO, 'package.json'));
+  const readme = read('README.md');
+  assert.match(extension.description, /independent fork/i);
+  assert.match(readme, /^# SVV Floorplan/m);
+  assert.match(readme, /independent fork of \[Floorplan by Hayden Smith\]\(https:\/\/github\.com\/haydenschmitty\/floorplan\)/);
+  assert.match(readme, /not affiliated with or endorsed by the original author/i);
+  assert.match(readme, /adapted for local use with VS Code and GitHub Copilot/i);
+});
+
 test('the Codex marketplace lists this plugin, from this repo', () => {
   const codexMarket = readJson(path.join(REPO, '.agents', 'plugins', 'marketplace.json'));
   const entry = codexMarket.plugins.find((p) => p.name === plugin.name);

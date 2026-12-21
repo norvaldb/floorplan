@@ -1,3 +1,9 @@
+# SVV Floorplan
+
+SVV Floorplan is an independent fork of [Floorplan by Hayden Smith](https://github.com/haydenschmitty/floorplan), adapted for local use with VS Code and GitHub Copilot. It is not affiliated with or endorsed by the original author.
+
+The original project's documentation and links are retained below for reference. Its demos, badges, installation instructions and support channels refer to the upstream project, not this fork. Please do not report fork-specific issues to the upstream project.
+
 <div align="center">
 
 <picture>
@@ -5,7 +11,7 @@
   <img src="docs/images/logo-light.png" alt="Floorplan logo" height="88">
 </picture>
 
-# Floorplan
+## About the original Floorplan
 
 **See how your app actually fits together.**
 

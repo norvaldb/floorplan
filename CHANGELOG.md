@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **VS Code extension metadata:** The shared Floorplan skill is declared as the SVV Floorplan VS Code extension, identified as an independent fork and versioned separately from upstream. The publisher ID is a placeholder, and the Copilot workflow still needs verification.
 - **Experimental GitHub Copilot support:** Copilot CLI can discover the shared skill, and maps built with `--agent copilot` name GitHub Copilot. Copilot map questions, generated flows and blueprint changes are not yet available; ask in the Copilot chat instead. VS Code and WSL usage still needs end-to-end verification.
 
 ## 0.11.0 (2026-11-16)
